@@ -1,0 +1,14 @@
+# Rust build artifacts
+target/
+**/target/
+
+# Generated lockfiles for libraries can be ignored in demos
+Cargo.lock
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Local build outputs
+*.exe

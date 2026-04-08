@@ -1,0 +1,23 @@
+[package]
+name = "wasm-demo"
+version = "0.1.0"
+edition = "2021"
+description = "Rust + WebAssembly 简单 Web 应用示例"
+
+# 编译为动态链接库（WebAssembly 需要 cdylib）
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["console_error_panic_hook"]
+
+[dependencies]
+# wasm-bindgen：Rust 与 JavaScript 之间的桥接层
+wasm-bindgen = "0.2"
+
+# 将 Rust panic 转为 JS console.error，便于调试
+console_error_panic_hook = { version = "0.1", optional = true }
+
+[profile.release]
+# 优化体积（s = size），适合 WASM 分发
+opt-level = "s"

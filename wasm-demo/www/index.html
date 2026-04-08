@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rust + WebAssembly Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      background: linear-gradient(90deg, #f97316, #ef4444);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.5rem;
+    }
+
+    header p {
+      color: #94a3b8;
+      font-size: 0.95rem;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #1e293b;
+      border: 1px solid #f97316;
+      color: #f97316;
+      font-size: 0.75rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 9999px;
+      margin: 0.25rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.25rem;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 1.5rem;
+      transition: border-color 0.2s;
+    }
+
+    .card:hover { border-color: #f97316; }
+
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      margin-bottom: 0.35rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .card .subtitle {
+      font-size: 0.8rem;
+      color: #64748b;
+      margin-bottom: 1rem;
+      font-family: monospace;
+    }
+
+    .card input, .card select {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 0.9rem;
+      margin-bottom: 0.6rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .card input:focus, .card select:focus { border-color: #f97316; }
+
+    .row { display: flex; gap: 0.5rem; }
+    .row input { flex: 1; }
+
+    button {
+      width: 100%;
+      padding: 0.6rem;
+      background: linear-gradient(90deg, #f97316, #ef4444);
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.85; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .result {
+      margin-top: 0.8rem;
+      padding: 0.6rem 0.8rem;
+      background: #0f172a;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 0.88rem;
+      color: #34d399;
+      min-height: 2.2rem;
+      word-break: break-all;
+    }
+
+    .result.error { color: #f87171; }
+    .result.empty { color: #475569; }
+
+    #status {
+      text-align: center;
+      margin-bottom: 1.5rem;
+      font-size: 0.85rem;
+    }
+
+    .status-ok  { color: #34d399; }
+    .status-err { color: #f87171; }
+    .status-loading { color: #94a3b8; animation: pulse 1s infinite; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🦀 Rust + WebAssembly</h1>
+  <p>以下功能由编译自 Rust 的 WebAssembly 模块驱动</p>
+  <div style="margin-top:0.8rem">
+    <span class="badge">wasm-bindgen</span>
+    <span class="badge">wasm-pack</span>
+    <span class="badge">ES Modules</span>
+  </div>
+</header>
+
+<div id="status" class="status-loading">⏳ 正在加载 WebAssembly 模块…</div>
+
+<div class="grid">
+
+  <!-- 1. 问候 -->
+  <div class="card">
+    <h2>👋 问候函数</h2>
+    <p class="subtitle">fn greet(name: &amp;str) → String</p>
+    <input id="greet-name" type="text" placeholder="输入你的名字" />
+    <button id="greet-btn" disabled onclick="runGreet()">运行</button>
+    <div class="result empty" id="greet-result">等待输入…</div>
+  </div>
+
+  <!-- 2. 斐波那契 -->
+  <div class="card">
+    <h2>🔢 斐波那契数列</h2>
+    <p class="subtitle">fn fibonacci(n: u32) → u32</p>
+    <input id="fib-n" type="number" min="0" max="50" placeholder="输入 n（0–50）" />
+    <button id="fib-btn" disabled onclick="runFib()">计算</button>
+    <div class="result empty" id="fib-result">等待输入…</div>
+  </div>
+
+  <!-- 3. 回文检测 -->
+  <div class="card">
+    <h2>🔁 回文检测</h2>
+    <p class="subtitle">fn is_palindrome(s: &amp;str) → bool</p>
+    <input id="palin-input" type="text" placeholder="输入字符串（如 racecar）" />
+    <button id="palin-btn" disabled onclick="runPalindrome()">检测</button>
+    <div class="result empty" id="palin-result">等待输入…</div>
+  </div>
+
+  <!-- 4. 单词统计 -->
+  <div class="card">
+    <h2>📝 单词统计</h2>
+    <p class="subtitle">fn word_count(text: &amp;str) → u32</p>
+    <input id="wc-input" type="text" placeholder="输入一段英文文字" />
+    <button id="wc-btn" disabled onclick="runWordCount()">统计</button>
+    <div class="result empty" id="wc-result">等待输入…</div>
+  </div>
+
+  <!-- 5. 计算器 -->
+  <div class="card" style="grid-column: span 1">
+    <h2>🧮 简单计算器</h2>
+    <p class="subtitle">fn calculate(a: f64, op: &amp;str, b: f64) → Result&lt;f64&gt;</p>
+    <div class="row">
+      <input id="calc-a" type="number" placeholder="数字 A" />
+      <select id="calc-op" style="width:auto;flex:none;padding:0.5rem">
+        <option>+</option>
+        <option>-</option>
+        <option>*</option>
+        <option>/</option>
+      </select>
+      <input id="calc-b" type="number" placeholder="数字 B" />
+    </div>
+    <button id="calc-btn" disabled onclick="runCalc()">计算</button>
+    <div class="result empty" id="calc-result">等待输入…</div>
+  </div>
+
+</div>
+
+<script type="module">
+  // 从 wasm-pack 生成的 ES 模块导入
+  // 构建命令: wasm-pack build --target web
+  // 生成目录: ../pkg/
+  import init, {
+    greet,
+    fibonacci,
+    is_palindrome,
+    word_count,
+    calculate,
+  } from '../pkg/wasm_demo.js';
+
+  const statusEl = document.getElementById('status');
+
+  async function loadWasm() {
+    try {
+      await init();
+
+      statusEl.textContent = '✅ WebAssembly 模块加载成功';
+      statusEl.className = 'status-ok';
+
+      // 启用所有按钮
+      document.querySelectorAll('button').forEach(b => b.disabled = false);
+
+      // 绑定到全局，供 onclick 调用
+      window.wasmGreet      = greet;
+      window.wasmFibonacci  = fibonacci;
+      window.wasmPalindrome = is_palindrome;
+      window.wasmWordCount  = word_count;
+      window.wasmCalculate  = calculate;
+
+    } catch (err) {
+      statusEl.textContent = `❌ 加载失败：${err.message}`;
+      statusEl.className = 'status-err';
+      console.error('WASM load error:', err);
+    }
+  }
+
+  loadWasm();
+</script>
+
+<script>
+  function setResult(id, text, isError = false) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.className = 'result' + (isError ? ' error' : '');
+  }
+
+  function runGreet() {
+    const name = document.getElementById('greet-name').value.trim() || '世界';
+    setResult('greet-result', window.wasmGreet(name));
+  }
+
+  function runFib() {
+    const n = parseInt(document.getElementById('fib-n').value, 10);
+    if (isNaN(n) || n < 0 || n > 50) {
+      setResult('fib-result', '请输入 0–50 之间的整数', true);
+      return;
+    }
+    const t0 = performance.now();
+    const result = window.wasmFibonacci(n);
+    const ms = (performance.now() - t0).toFixed(3);
+    setResult('fib-result', `fibonacci(${n}) = ${result}  ⏱ ${ms}ms`);
+  }
+
+  function runPalindrome() {
+    const s = document.getElementById('palin-input').value;
+    if (!s) { setResult('palin-result', '请输入字符串', true); return; }
+    const result = window.wasmPalindrome(s);
+    setResult('palin-result', result ? `✅ "${s}" 是回文` : `❌ "${s}" 不是回文`);
+  }
+
+  function runWordCount() {
+    const text = document.getElementById('wc-input').value;
+    const count = window.wasmWordCount(text);
+    setResult('wc-result', `共 ${count} 个单词`);
+  }
+
+  function runCalc() {
+    const a  = parseFloat(document.getElementById('calc-a').value);
+    const op = document.getElementById('calc-op').value;
+    const b  = parseFloat(document.getElementById('calc-b').value);
+    if (isNaN(a) || isNaN(b)) {
+      setResult('calc-result', '请输入有效数字', true); return;
+    }
+    try {
+      const result = window.wasmCalculate(a, op, b);
+      setResult('calc-result', `${a} ${op} ${b} = ${result}`);
+    } catch (e) {
+      setResult('calc-result', e, true);
+    }
+  }
+</script>
+
+</body>
+</html>
